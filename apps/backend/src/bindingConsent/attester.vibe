@@ -22,6 +22,26 @@ export error AttesterUnavailable { reason: string }
 
 schema AttesterAnswer { transactionId: string; transaction?: string; attesterSignature?: string }
 
+export interface AttesterAnswerValue {
+  readonly transactionId: string
+  readonly transaction?: string
+  readonly attesterSignature?: string
+}
+
+export function attesterAnswerOf(value: unknown): AttesterAnswerValue | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined
+  const answer = value as Readonly<Record<string, unknown>>
+  const shaped = (field: unknown, longest: number) => typeof field === "string" && field !== "" && field.length <= longest && !/[\s\u0000-\u001f\u007f]/u.test(field)
+  if (!shaped(answer.transactionId, 256)) return undefined
+  if (answer.transaction !== undefined && !shaped(answer.transaction, 65536)) return undefined
+  if (answer.attesterSignature !== undefined && !shaped(answer.attesterSignature, 1024)) return undefined
+  return {
+    transactionId: answer.transactionId as string,
+    ...(answer.transaction === undefined ? {} : { transaction: answer.transaction as string }),
+    ...(answer.attesterSignature === undefined ? {} : { attesterSignature: answer.attesterSignature as string }),
+  }
+}
+
 const attesterOrigin = "https://identity-attester.internal"
 const answerLimitBytes = 64 * 1024
 
@@ -36,6 +56,9 @@ export effect function attest(fetcher: Fetcher, request: { readonly step: Attest
     if (answered.kind === "unreachable") throw new AttesterUnavailable({ reason: "the identity attester could not be reached" })
     if (answered.status < 200 || answered.status > 299) throw new AttesterRefused({ status: answered.status })
     if (answered.kind !== "answered") throw new AttesterUnavailable({ reason: "the identity attester answered unreadable bytes" })
-    return Schema.decodeUnknownEffect(AttesterAnswer)(answered.value) catch effect () => { throw new AttesterUnavailable({ reason: "the identity attester answered an invalid binding" }) }
+    const decoded = try Schema.decodeUnknownEffect(AttesterAnswer)(answered.value) catch effect () => { throw new AttesterUnavailable({ reason: "the identity attester answered an invalid binding" }) }
+    const answer = attesterAnswerOf(decoded)
+    if (answer === undefined) throw new AttesterUnavailable({ reason: "the identity attester answered an invalid binding" })
+    return answer
   }
 }

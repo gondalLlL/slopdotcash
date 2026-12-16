@@ -1,0 +1,15 @@
+// spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes"
+import { assert, describe, it } from "@effect/vitest"
+import { attesterAnswerOf } from "../src/bindingConsent/attester.vibe"
+
+describe("attester answer shape", () => {
+  it("refuses an empty or unshaped answer", () => {
+    assert.deepStrictEqual(attesterAnswerOf({ transactionId: "" }), undefined)
+    assert.deepStrictEqual(attesterAnswerOf({ transactionId: "tx 1" }), undefined)
+    assert.deepStrictEqual(attesterAnswerOf({ transactionId: "tx1", attesterSignature: "" }), undefined)
+    assert.deepStrictEqual(attesterAnswerOf("tx1"), undefined)
+  })
+  it("keeps a shaped answer", () => {
+    assert.deepStrictEqual(attesterAnswerOf({ transactionId: "tx1", transaction: "abc", attesterSignature: "sig" }), { transactionId: "tx1", transaction: "abc", attesterSignature: "sig" })
+  })
+})
